@@ -1,3 +1,84 @@
-= Proxy Configuration
+The RPA worker can be configured to use a proxy for its own communication, and can also configure the proxy for the 
+Robotframework scripts it orchestrates via Python. 
 
-Placeholder
+== Using Proxies with the RPA Worker
+
+The RPA worker supports several modes of proxy configuration, allowing it to use the system-wide proxy settings, 
+environment variables, or direct configuration via Java system properties.
+
+=== Inherit System Proxy Configuration
+
+To use the proxy configuration provided by the operating system, the RPA worker can be started with the 
+`java.net.useSystemProxies` property.
+
+[source,bash]
+----
+$ ./rpa-worker -Djava.net.useSystemProxies=true
+----
+
+When this is set, the RPA worker will attempt to use the proxy settings from the host operating system.
+The RPA Worker will not actively set any proxy configuration for Robot/Python, but if no other configuration is present
+(Python uses the libcurl-style environment variables) then the global system proxy settings will be used on supported
+platforms (Windows, MacOS, Gnome). 
+
+=== Source Proxy Configuration from Environment
+
+By default, the RPA Worker is configured to source its proxy settings from standard environment variables like 
+`HTTP_PROXY`, `HTTPS_PROXY`, and `NO_PROXY`. It also supports lower-case versions (`http_proxy`, `https_proxy`) 
+and `ALL_PROXY`.
+
+.Default RPA Worker Proxy Configuration
+[source,properties]
+----
+camunda.rpa.proxy.config-mode=AllOrNothing
+camunda.rpa.proxy.preferred-source=Generic
+----
+
+In `AllOrNothing` mode with `Generic` as the preferred source, the worker will:
+. Look for proxy settings in the environment variables.
+. If found, it will automatically configure _itself_ using the values from the environment variables
+. Forward the same environment variables to the Python processes it starts to run the Robotframework scripts
+
+If Java system properties are already explicitly set, this automatic configuration is bypassed to avoid conflicts 
+(unless `Merge` mode is used).
+
+=== Configure the RPA Worker Directly
+
+Proxy settings can be provided directly as Java system properties when starting the RPA Worker.
+
+[source,bash]
+----
+$ ./rpa-worker -Dhttp.proxyHost=proxy-host -Dhttp.proxyPort=8080 -Dhttp.nonProxyHosts="localhost|*.example.com"
+----
+
+For the same configuration to be used by Python, `camunda.rpa.proxy.preferred-source` should be set to `Java`.
+For the example given above, the result will be that any Python processes will be started with an environment that includes:
+
+[source,bash]
+----
+HTTP_PROXY=http://proxy-host:8080
+NO_PROXY=localhost,.example.com
+----
+
+=== Merging Proxy Configuration
+
+If you have both environment variables and Java system properties set and you want to combine them, you can use the `Merge` mode.
+
+[source,properties]
+----
+camunda.rpa.proxy.config-mode=Merge
+----
+
+In `Merge` mode:
+- The RPA Worker will combine settings from both sources.
+- The `preferred-source` determines which source takes precedence if the same setting is defined in both.
+- `NO_PROXY` and `http.nonProxyHosts` values are merged.
+
+=== Preserve Current (<= v1.3.1) Behaviour
+
+To disable all automatic proxy configuration, set the configuration mode to `None`.
+
+[source,properties]
+----
+camunda.rpa.proxy.config-mode=None
+----
